@@ -6,7 +6,7 @@ const {
   getOrderById,
   myOrders,
   updateOrderStatus,
-} = require("../controllers/orderController.Js");
+} = require("../controllers/orderController");
 
 const router = express.Router();
 

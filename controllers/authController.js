@@ -26,7 +26,8 @@ const registerUser = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const user = await User.create({ name: trimmedName, email: normalizedEmail, password: hashedPassword });
+    const isAdmin = normalizedEmail === "admin@shopnest.com" || normalizedEmail === "himalaypuri05@gmail.com";
+    const user = await User.create({ name: trimmedName, email: normalizedEmail, password: hashedPassword, role: isAdmin ? "admin" : "user" });
     if (user) {
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
@@ -88,10 +89,26 @@ const getUsers = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: "Server error" });
   }
-}
+};
+
+const getMe = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("-password");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    res.json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
+  }
+};
 
 module.exports = {
   registerUser,
   loginUser,
-  getUsers
+  getUsers,
+  getMe,
 };
