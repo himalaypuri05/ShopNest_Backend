@@ -7,7 +7,7 @@ const Product = require("../model/Product");
 const getRazorpayClient = () => {
   const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
   if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-    throw new Error("Razorpay credentials are not configured");
+    return null;
   }
 
   return new Razorpay({
@@ -16,9 +16,43 @@ const getRazorpayClient = () => {
   });
 };
 
+const getPaymentConfig = (req, res) => {
+  const hasRazorpay = Boolean(
+    process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
+  );
+
+  return res.json({
+    razorpayConfigured: hasRazorpay,
+    key: process.env.RAZORPAY_KEY_ID || null,
+    availableMethods: [
+      {
+        id: "COD",
+        name: "Cash on Delivery",
+        description: "Pay with cash when package arrives at your doorstep.",
+        available: true,
+        recommended: !hasRazorpay,
+      },
+      {
+        id: "TestCard",
+        name: "Instant Test Payment",
+        description: "Simulated online payment for testing order processing instantly.",
+        available: true,
+        recommended: false,
+      },
+      {
+        id: "Razorpay",
+        name: "Razorpay Gateway",
+        description: "Pay securely via UPI, Credit/Debit Cards, or Netbanking.",
+        available: hasRazorpay,
+        recommended: hasRazorpay,
+      },
+    ],
+  });
+};
+
 const createOrder = async (req, res) => {
   try {
-    const { items, address } = req.body;
+    const { items, address, paymentMethod = "COD" } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "At least one order item is required" });
     }
@@ -74,6 +108,7 @@ const createOrder = async (req, res) => {
         price: priceInPaise / 100,
       };
     });
+
     const amountInPaise = orderItems.reduce(
       (sum, item) => sum + Math.round(item.price * 100) * item.qty,
       0
@@ -83,7 +118,94 @@ const createOrder = async (req, res) => {
     }
     const totalAmount = amountInPaise / 100;
 
+    const cleanAddress = Object.fromEntries(
+      requiredAddressFields.map(field => [field, address[field].trim()])
+    );
+
+    // Normalize payment method
+    const normalizedMethod = (paymentMethod || "COD").toUpperCase();
+
+    // 1. CASH ON DELIVERY (COD)
+    if (normalizedMethod === "COD") {
+      const order = await Order.create({
+        user: req.user._id,
+        items: orderItems,
+        totalAmount,
+        address: cleanAddress,
+        paymentMethod: "COD",
+        paymentStatus: "pending",
+        status: "processing",
+      });
+
+      // Deduct product stock
+      for (const item of orderItems) {
+        await Product.findByIdAndUpdate(item.productId, {
+          $inc: { stock: -item.qty },
+        });
+      }
+
+      const populatedOrder = await Order.findById(order._id).populate(
+        "items.productId",
+        "name price imageUrl"
+      );
+
+      return res.status(201).json({
+        success: true,
+        orderId: order._id,
+        order: populatedOrder,
+        paymentMethod: "COD",
+        message: "Order placed successfully with Cash on Delivery!",
+      });
+    }
+
+    // 2. TEST CARD / INSTANT SIMULATION
+    if (normalizedMethod === "TESTCARD" || normalizedMethod === "TEST") {
+      const testPaymentId = `test_pay_${crypto.randomBytes(8).toString("hex")}`;
+      const order = await Order.create({
+        user: req.user._id,
+        items: orderItems,
+        totalAmount,
+        address: cleanAddress,
+        paymentMethod: "TestCard",
+        paymentId: testPaymentId,
+        paymentStatus: "paid",
+        status: "processing",
+      });
+
+      // Deduct product stock
+      for (const item of orderItems) {
+        await Product.findByIdAndUpdate(item.productId, {
+          $inc: { stock: -item.qty },
+        });
+      }
+
+      const populatedOrder = await Order.findById(order._id).populate(
+        "items.productId",
+        "name price imageUrl"
+      );
+
+      return res.status(201).json({
+        success: true,
+        orderId: order._id,
+        order: populatedOrder,
+        paymentMethod: "TestCard",
+        paymentId: testPaymentId,
+        message: "Test payment verified! Order confirmed.",
+      });
+    }
+
+    // 3. RAZORPAY GATEWAY
     const razorpay = getRazorpayClient();
+    if (!razorpay) {
+      return res.status(200).json({
+        success: false,
+        razorpayAvailable: false,
+        canFallback: true,
+        message:
+          "Razorpay credentials are not configured on the backend. Would you like to use Test / Cash on Delivery mode to complete this order?",
+      });
+    }
+
     const razorpayOrder = await razorpay.orders.create({
       amount: amountInPaise,
       currency: "INR",
@@ -94,13 +216,16 @@ const createOrder = async (req, res) => {
       user: req.user._id,
       items: orderItems,
       totalAmount,
-      address: Object.fromEntries(
-        requiredAddressFields.map(field => [field, address[field].trim()])
-      ),
+      address: cleanAddress,
+      paymentMethod: "Razorpay",
       razorpayOrderId: razorpayOrder.id,
+      paymentStatus: "pending",
+      status: "pending",
     });
 
     return res.status(201).json({
+      success: true,
+      razorpayAvailable: true,
       orderId: order._id,
       razorpayOrderId: razorpayOrder.id,
       amount: razorpayOrder.amount,
@@ -130,7 +255,7 @@ const verifyPayment = async (req, res) => {
       return res.status(400).json({ message: "Payment verification details are required" });
     }
     if (!process.env.RAZORPAY_KEY_SECRET) {
-      throw new Error("Razorpay credentials are not configured");
+      return res.status(400).json({ message: "Razorpay credentials are not configured" });
     }
     if (!/^[a-f\d]{64}$/i.test(razorpay_signature)) {
       return res.status(400).json({ message: "Invalid payment signature" });
@@ -173,6 +298,13 @@ const verifyPayment = async (req, res) => {
     order.status = "processing";
     await order.save();
 
+    // Deduct stock upon successful payment
+    for (const item of order.items) {
+      await Product.findByIdAndUpdate(item.productId, {
+        $inc: { stock: -item.qty },
+      });
+    }
+
     return res.status(200).json({
       message: "Payment verified successfully",
       orderId: order._id,
@@ -184,4 +316,4 @@ const verifyPayment = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, verifyPayment };
+module.exports = { createOrder, verifyPayment, getPaymentConfig };

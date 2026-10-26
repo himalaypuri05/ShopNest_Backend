@@ -1,6 +1,10 @@
 const nodemailer = require("nodemailer");
 
 const sendEmail = async (to, subject, text) => {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    console.log("Email credentials not configured in .env. Skipping email dispatch.");
+    return;
+  }
   try {
     const transporter = nodemailer.createTransport({
       service: "Gmail",

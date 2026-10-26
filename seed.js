@@ -58,7 +58,7 @@ const products = [
   {
     name: "Stainless Steel Water Bottle",
     description: "Reusable insulated bottle designed to keep drinks cold or hot for hours.",
-    price: 24.99,
+    price: 49.00,
     category: "Home & Living",
     stock: 42,
     imageUrl: ["https://images.unsplash.com/photo-1602143407151-7111542de6e8"],
@@ -68,7 +68,7 @@ const products = [
   {
     name: "Minimalist Wristwatch",
     description: "A simple everyday watch with a clean dial and adjustable strap.",
-    price: 74.99,
+    price: 100.00,
     category: "Accessories",
     stock: 11,
     imageUrl: ["https://images.unsplash.com/photo-1523275335684-37898b6baf30"],
@@ -78,12 +78,32 @@ const products = [
   {
     name: "Cotton Crew T-Shirt",
     description: "A soft cotton crew-neck tee with a comfortable everyday fit.",
-    price: 19.99,
+    price: 150.00,
     category: "Clothing",
     stock: 50,
     imageUrl: ["https://images.unsplash.com/photo-1521572163474-6864f9cf17ab"],
     rating: 4.1,
     numReviews: 14,
+  },
+  {
+    name: "Wireless Noise-cancelling Headphones",
+    description: "Experience immersive sound with these high-quality wireless noise-cancelling headphones.",
+    price: 299.00,
+    category: "Electronics",
+    stock: 25,
+    imageUrl: ["https://tse2.mm.bing.net/th/id/OIP.klA7z6QEuJoGtKDQrFMxCQHaJO?r=0&rs=1&pid=ImgDetMain&o=7&rm=3"],
+    rating: 4.7,
+    numReviews: 30,
+  },
+  {
+    name:"Premium Hoodie",
+    description:"A premium hoodie made with high-quality materials.",
+    price: 199.99,
+    category:"Clothing",
+    stock: 40,
+    imageUrl: ["https://images.unsplash.com/photo-1598613205915-6073e07b0295?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"],
+    rating: 4.8,
+    numReviews: 35,
   },
 ];
 
