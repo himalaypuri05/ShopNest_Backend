@@ -27,33 +27,46 @@ const getproductById = async (req, res) => {
 
 const createProduct = async (req, res) => {
   try {
-    const { name, description, price, category, stock } = req.body;
-    let imageUrl = "";
+    const { name, description, price, category, stock, imageUrl: bodyImageUrl } = req.body;
+    let imageUrl = bodyImageUrl || "";
+    
     if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path);
-      imageUrl = result.secure_url;
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path);
+        imageUrl = result.secure_url;
+      } catch (cloudErr) {
+        console.warn("Cloudinary upload failed, using fallback:", cloudErr.message);
+        if (!imageUrl) {
+          imageUrl = "/shopNest.jpg";
+        }
+      }
+    }
+
+    if (!imageUrl) {
+      imageUrl = "/shopNest.jpg";
     }
     
     const product = new Product({
       name,
       description,
-      price,
-      category,
-      stock,
+      price: Number(price) || 0,
+      category: category || "General",
+      stock: Number(stock) || 0,
       imageUrl
     });
 
     const savedProduct = await product.save();
-    res.status(201).json({ message: "Product created",savedProduct });
+    res.status(201).json({ message: "Product created successfully", savedProduct });
     
   } catch (error) {
-    res.status(500).json({ message: "Server error" });
+    console.error("Error creating product:", error);
+    res.status(500).json({ message: error.message || "Server error while creating product" });
   }
 };
 
 const updateProduct = async (req, res) => {
   try {
-    const { name, description, price, category, stock } = req.body;
+    const { name, description, price, category, stock, imageUrl: bodyImageUrl } = req.body;
     const product = await Product.findById(req.params.id);
 
     if (!product) {
@@ -62,19 +75,25 @@ const updateProduct = async (req, res) => {
 
     product.name = name || product.name;
     product.description = description || product.description;
-    product.price = price || product.price;
-    product.category = category || product.category;
-    product.stock = stock || product.stock;
+    if (price !== undefined) product.price = Number(price);
+    if (category) product.category = category;
+    if (stock !== undefined) product.stock = Number(stock);
+    if (bodyImageUrl) product.imageUrl = bodyImageUrl;
 
     if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path);
-      product.imageUrl = [result.secure_url];
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path);
+        product.imageUrl = result.secure_url;
+      } catch (cloudErr) {
+        console.warn("Cloudinary upload error during update:", cloudErr.message);
+      }
     }
 
     const updatedProduct = await product.save();
     return res.json(updatedProduct);
   } catch (error) {
-    return res.status(500).json({ message: "Server error" });
+    console.error("Error updating product:", error);
+    return res.status(500).json({ message: error.message || "Server error" });
   }
 };
 
